@@ -17,8 +17,8 @@
 //!
 //! Fixtures take `//! @ts-gen` directives: `--lib-name`, `--input`,
 //! `--annotate`, `--attr`, `--provides`, `--no-cancel`, `--strict-nullable`,
-//! `--bound` and `--with` are the producer's, and any other argument is
-//! the generator's. To update snapshots after intentional changes:
+//! `--bound`, `--root` and `--with` are the producer's, and any other
+//! argument is the generator's. To update snapshots after intentional changes:
 //!
 //! ```sh
 //! BLESS=1 cargo test --test lower
@@ -82,10 +82,14 @@ fn directives(fixture: &Path) -> Directives {
                     .opts
                     .bounds
                     .extend(args.next().map(|b| ts_gen::lower::parse_bound(b).unwrap())),
+                "--root" => d.opts.roots.extend(args.next().map(Into::into)),
                 other => d.generator.push(other.into()),
             }
         }
     }
+    // A declaration the generator is told to export by name is a root.
+    let exported = ts_gen::input::exported_names(&d.generator);
+    d.opts.roots.extend(exported);
     d
 }
 
