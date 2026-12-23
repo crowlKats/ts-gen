@@ -14,7 +14,8 @@ use crate::parse::docs::JsDocInfo;
 use crate::parse::literal_union::{merge_member_branches, MergeMode};
 use crate::parse::scope::ScopeId;
 use crate::parse::types::{
-    binding_pattern_name, convert_formal_params_scoped, convert_ts_type_scoped, convert_type_params,
+    binding_pattern_name, convert_formal_params_scoped, convert_ts_type_scoped,
+    convert_type_params, drop_member,
 };
 use crate::util::naming::{owned, to_snake_case, Used};
 
@@ -869,14 +870,18 @@ pub fn convert_ts_signature(
         // An object type with `new` is a constructor *value*; only a
         // `declare var X: ...` static side (handled in `merge.rs`) makes
         // it the constructor of a class.
-        TSSignature::TSConstructSignatureDeclaration(_) => {
+        TSSignature::TSConstructSignatureDeclaration(sig) => {
+            let result = sig.return_type.as_deref();
+            drop_member(Some(&sig.params), result, parent_scope, ctx.scopes);
             ctx.diag.warn(format!(
                 "Construct signature on `{}` is not a class constructor, skipping",
                 parent.unwrap_or("<anonymous>")
             ));
             vec![]
         }
-        TSSignature::TSCallSignatureDeclaration(_) => {
+        TSSignature::TSCallSignatureDeclaration(sig) => {
+            let result = sig.return_type.as_deref();
+            drop_member(Some(&sig.params), result, parent_scope, ctx.scopes);
             skip_call_signature(parent.unwrap_or("<anonymous>"), ctx.diag);
             vec![]
         }
@@ -928,6 +933,8 @@ fn convert_property_signature(
 ) -> Vec<Member> {
     let Some(js_name) = property_key_name(&prop.key) else {
         let (Some(s), Some(owner)) = (well_known_symbol(&prop.key), parent) else {
+            let own = prop.type_annotation.as_deref();
+            drop_member(None, own, parent_scope, ctx.scopes);
             skip_computed(&prop.key, parent, ctx);
             return vec![];
         };
@@ -999,6 +1006,8 @@ fn convert_method_signature(
                     method_signature(format!("[Symbol.{s}]"), method, None, parent_scope, ctx);
                 ctx.scopes.add_symbol_members(parent_scope, owner, members);
             } else {
+                let own = method.return_type.as_deref();
+                drop_member(Some(&method.params), own, parent_scope, ctx.scopes);
                 skip_computed(&method.key, parent, ctx);
             }
             vec![]
@@ -1061,6 +1070,8 @@ fn method_signature(
             return_type = rewritten;
         }
     }
+    let this = method.this_param.as_deref();
+    let return_type = crate::parse::types::without_this(return_type, this, body_scope, ctx.scopes);
 
     match method.kind {
         TSMethodSignatureKind::Get => vec![Member::Getter(GetterMember {
@@ -1138,6 +1149,8 @@ fn convert_class_method(
                     class_method(format!("[Symbol.{s}]"), method, None, parent_scope, ctx);
                 ctx.scopes.add_symbol_members(parent_scope, owner, members);
             } else {
+                let own = method.value.return_type.as_deref();
+                drop_member(Some(&method.value.params), own, parent_scope, ctx.scopes);
                 skip_computed(&method.key, parent, ctx);
             }
             vec![]
@@ -1211,6 +1224,8 @@ fn class_method(
     }
 
     let is_static = method.r#static;
+    let this = func.this_param.as_deref();
+    let return_type = crate::parse::types::without_this(return_type, this, body_scope, ctx.scopes);
 
     match method.kind {
         MethodDefinitionKind::Constructor => {
@@ -1304,6 +1319,8 @@ fn convert_class_property(
 ) -> Vec<Member> {
     let Some(js_name) = property_key_name(&prop.key) else {
         let (Some(s), Some(owner)) = (well_known_symbol(&prop.key), parent) else {
+            let own = prop.type_annotation.as_deref();
+            drop_member(None, own, parent_scope, ctx.scopes);
             skip_computed(&prop.key, parent, ctx);
             return vec![];
         };
@@ -1386,6 +1403,8 @@ fn convert_accessor_property(
 ) -> Vec<Member> {
     let Some(js_name) = property_key_name(&acc.key) else {
         let (Some(s), Some(owner)) = (well_known_symbol(&acc.key), parent) else {
+            let own = acc.type_annotation.as_deref();
+            drop_member(None, own, parent_scope, ctx.scopes);
             skip_computed(&acc.key, parent, ctx);
             return vec![];
         };
