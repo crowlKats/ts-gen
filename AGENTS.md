@@ -172,6 +172,11 @@ Four layers:
      flags, an `--export` of a file as the globals it declares) and by
      the diagnostics of the parse and the lowering. `tests/lower/` holds
      the fixtures lowered as `ts-gen --ir` lowers them, the same way.
+     Each is also lowered with nothing noted of the types the parse
+     reads less of than is written (`LOWERING.md`, "What the IR doesn't
+     state"), and held to the same declarations but for those that are
+     then a `type interface`: a note says what is a value and nothing
+     else.
    * The generator's (`cargo test -p ts-gen-wasm-bindgen --test snapshot`):
      every `tests/fixtures/<name>.tw` is rendered by the
      `ts-gen-wasm-bindgen` binary under each configuration in
