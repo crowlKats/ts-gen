@@ -21,6 +21,7 @@ interface Handlers {
 
 interface Rewriter {
   on(selector: str, handlers: Handlers): Rewriter throws;
+  @js(optional)
   flush() throws;
 }
 

@@ -329,7 +329,9 @@ impl<'a> Gen<'a> {
             true => (quote! { (#(#types),*) }, quote! { .into_tuple() }),
             false => (types[0].clone(), quote! {}),
         };
-        let private = m.throws.is_some() && self.options.fallible;
+        // Another member of the name is the `iterator()` of the type.
+        let named = |o: &Member| !is_iterator(o) && crate::overloads::js_name(o) == "iterator";
+        let private = m.throws.is_some() && self.options.fallible || c.members.iter().any(named);
         let method = match private {
             true => quote! { __iterator },
             false => quote! { iterator },
@@ -761,6 +763,15 @@ mod tests {
             &out,
             "fn __iterator<T>(this: &R<T>) -> Iterator<ArrayTuple<(JsString, T)>>;",
         );
+        has(&out, ".scan(self.__iterator(), |iter, ()| {");
+    }
+
+    #[test]
+    fn a_method_named_iterator_is_not_what_a_reference_iterates() {
+        let ir = "ir 1;\nclass C { iterator(): f64; @js(symbol = iterator) iterator2(): Iterator<str>; }";
+        let out = rust(ir, &GenerateOptions::new());
+        has(&out, "pub fn iterator(this: &C) -> f64;");
+        has(&out, "fn __iterator(this: &C) -> Iterator<JsString>;");
         has(&out, ".scan(self.__iterator(), |iter, ()| {");
     }
 
